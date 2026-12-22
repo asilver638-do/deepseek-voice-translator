@@ -2,20 +2,27 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>ترجمة فورية - DeepSeek</title>
   <style>
-    body { font-family: sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; }
-    textarea { width: 100%; height: 110px; margin: 8px 0; padding: 10px; font-size: 16px; }
+    body { font-family: sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; line-height: 1.6; }
+    textarea { box-sizing: border-box; width: 100%; height: 110px; margin: 8px 0; padding: 10px; font-size: 16px; }
     button, select, input { padding: 10px 14px; font-size: 15px; margin: 4px 2px; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    #status { color: #555; min-height: 1.5em; }
+    #logPanel { margin-top: 8px; border: 1px solid #ddd; border-radius: 8px; padding: 12px; }
+    .log-item { border-bottom: 1px solid #eee; padding: 10px 0; overflow-wrap: anywhere; }
+    .log-item:last-child { border-bottom: 0; }
+    .duration { font-weight: bold; }
   </style>
 </head>
 <body>
   <h2>مترجم صوتي فوري (DeepSeek)</h2>
+  <p>أدخل المفتاح واضغط بدء الميكروفون مرة واحدة. سيواصل الاستماع ويترجم كل مقطع كلام تلقائيًا.</p>
 
   <div class="row">
-    <input id="apiKey" type="password" placeholder="الصق DEEPSEEK_API_KEY هنا (محلياً فقط)" style="flex: 1; min-width: 240px;" />
-    <select id="targetLang">
+    <input id="apiKey" type="password" placeholder="الصق DEEPSEEK_API_KEY هنا (محلياً فقط)" style="flex:  1; min-width: 240px;" autocomplete="off" />
+    <select id="targetLang" aria-label="لغة الترجمة">
       <option value="en">الإنجليزية</option>
       <option value="es">الإسبانية</option>
       <option value="fr">الفرنسية</option>
@@ -24,13 +31,20 @@
   </div>
 
   <div class="row" style="margin-top: 10px;">
-    <button id="micBtn" type="button">ابدأ الميكروفون</button>
-    <button id="translateBtn" type="button">ترجم الآن</button>
+    <button id="micBtn" type="button">ابدأ الاستماع</button>
+    <button id="translateBtn" type="button">ترجم النص المكتوب</button>
     <button id="speakBtn" type="button">انطق الترجمة</button>
   </div>
+  <div id="status" role="status">الميكروفون متوقف.</div>
 
   <textarea id="sourceText" placeholder="الكلام المسموع أو النص الأصلي..."></textarea>
   <textarea id="translatedText" placeholder="الترجمة ستظهر هنا..." readonly></textarea>
+
+  <button id="logBtn" type="button" aria-expanded="false">عرض سجل النصوص وزمن الاستجابة</button>
+  <section id="logPanel" hidden aria-live="polite">
+    <strong>سجل الترجمة</strong>
+    <div id="logList">لم تتم أي ترجمة بعد.</div>
+  </section>
 
   <script>
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -38,26 +52,99 @@
     const targetEl = document.getElementById("translatedText");
     const keyEl = document.getElementById("apiKey");
     const langEl = document.getElementById("targetLang");
+    const statusEl = document.getElementById("status");
+    const micBtn = document.getElementById("micBtn");
+    const logList = document.getElementById("logList");
 
     let recognition = null;
+    let shouldListen = false;
+    let restarting = false;
+    let translationQueue = Promise.resolve();
+    let logEntries = [];
+
+    function updateMicStatus(message) {
+      statusEl.textContent = message;
+    }
+
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
       recognition.lang = "ar-SA";
+      recognition.continuous = true;
       recognition.interimResults = true;
       recognition.onresult = (event) => {
-        const transcript = Array.from(event.results).map(r => r[0].transcript).join("");
-        sourceEl.value = transcript;
+        const finalized = [];
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const result = event.results[i];
+          if (result.isFinal) {
+            const phrase = result[0].transcript.trim();
+            if (phrase) finalized.push(phrase);
+          }
+        }
+        const interim = Array.from(event.results)
+          .filter(result => !result.isFinal)
+          .map(result => result[0].transcript)
+          .join("");
+        if (finalized.length) {
+          const finalText = finalized.join(" ");
+          sourceEl.value = (sourceEl.value.trim() ? sourceEl.value.trim() + "\n" : "") + finalText;
+          const apiKey = keyEl.value.trim();
+          if (apiKey) {
+            finalized.forEach(phrase => {
+              translationQueue = translationQueue.then(() => translateAndSpeak(phrase, apiKey, true));
+            });
+            updateMicStatus("تم التقاط الكلام؛ جارٍ الترجمة تلقائيًا، والاستماع مستمر.");
+          } else {
+            updateMicStatus("اكتب مفتاح DeepSeek؛ تم تسجيل الكلام لكن لم تبدأ الترجمة.");
+          }
+        } else if (interim) {
+          updateMicStatus("أستمع إليك…");
+        }
+      };
+      recognition.onerror = (event) => {
+        if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+          shouldListen = false;
+          micBtn.textContent = "ابدأ الاستماع";
+          updateMicStatus("يجب السماح للمتصفح باستخدام الميكروفون.");
+          return;
+        }
+        if (event.error !== "no-speech" && event.error !== "aborted") {
+          updateMicStatus("تعذر التعرف على الصوت: " + event.error);
+        }
       };
       recognition.onend = () => {
-        const text = sourceEl.value.trim();
-        const apiKey = keyEl.value.trim();
-        if (text && apiKey) translateAndSpeak(text, apiKey);
+        if (shouldListen && !restarting) {
+          restarting = true;
+          setTimeout(() => {
+            restarting = false;
+            if (!shouldListen) return;
+            try { recognition.start(); } catch (_) { /* يبدأ عند دورة الاستماع التالية */ }
+          }, 400);
+        } else if (!shouldListen) {
+          micBtn.textContent = "ابدأ الاستماع";
+          updateMicStatus("الميكروفون متوقف.");
+        }
       };
     }
 
-    document.getElementById("micBtn").onclick = () => {
-      if (!recognition) return alert("المتصفح لا يدعم التعرف الصوتي Web Speech.");
-      recognition.start();
+    micBtn.onclick = () => {
+      if (!recognition) return alert("المتصفح لا يدعم التعرف الصوتي. جرّب Chrome أو Edge.");
+      if (shouldListen) {
+        shouldListen = false;
+        recognition.stop();
+        micBtn.textContent = "ابدأ الاستماع";
+        updateMicStatus("جارٍ إيقاف الميكروفون…");
+        return;
+      }
+      if (!keyEl.value.trim()) return alert("أدخل مفتاح DeepSeek أولاً.");
+      shouldListen = true;
+      micBtn.textContent = "إيقاف الاستماع";
+      updateMicStatus("أستمع إليك… قل جملة، وسأترجم كل مقطع تلقائيًا.");
+      try { recognition.start(); }
+      catch (err) {
+        shouldListen = false;
+        micBtn.textContent = "ابدأ الاستماع";
+        updateMicStatus("تعذر تشغيل الميكروفون: " + err.message);
+      }
     };
 
     async function translateWithDeepSeek(text, targetLang, apiKey) {
@@ -71,32 +158,57 @@
           model: "deepseek-chat",
           temperature: 0.2,
           messages: [
-            {
-              role: "system",
-              content: `Translate directly into ${targetLang}. Output only the translation with no extra commentary.`
-            },
+            { role: "system", content: `Translate directly into ${targetLang}. Output only the translation with no extra commentary.` },
             { role: "user", content: text }
           ]
         })
       });
-
       if (!res.ok) {
         const errText = await res.text();
         throw new Error(`HTTP ${res.status}: ${errText}`);
       }
-
       const data = await res.json();
       return data.choices?.[0]?.message?.content?.trim() || "";
     }
 
-    async function translateAndSpeak(text, apiKey) {
-      targetEl.value = "جاري الترجمة تلقائيًا...";
+    async function translateAndSpeak(text, apiKey, automatic = false) {
+      const startedAt = performance.now();
+      const lang = langEl.value;
+      if (automatic) updateMicStatus("جارٍ ترجمة آخر مقطع كلام…");
+      targetEl.value = "جارٍ الترجمة…";
+      let translation = "";
+      let error = "";
       try {
-        targetEl.value = await translateWithDeepSeek(text, langEl.value, apiKey);
-        speakTranslation();
+        translation = await translateWithDeepSeek(text, lang, apiKey);
+        targetEl.value = translation;
+        speakTranslation(translation, lang);
       } catch (err) {
-        targetEl.value = "خطأ: " + err.message;
+        error = err.message;
+        targetEl.value = "خطأ: " + error;
+      } finally {
+        const elapsedMs = Math.round(performance.now() - startedAt);
+        addLogEntry({ text, translation, elapsedMs, error });
+        if (automatic) updateMicStatus(`اكتملت الترجمة خلال ${(elapsedMs / 1000).toFixed(2)} ثانية. أستمع للمقطع التالي…`);
       }
+    }
+
+    function addLogEntry(entry) {
+      logEntries.unshift(entry);
+      logList.replaceChildren();
+      logEntries.forEach((item, index) => {
+        const card = document.createElement("article");
+        card.className = "log-item";
+        const heading = document.createElement("div");
+        heading.className = "duration";
+        heading.textContent = `النص ${logEntries.length - index} — زمن الاستجابة: ${(item.elapsedMs / 1000).toFixed(2)} ثانية`;
+        const original = document.createElement("div");
+        original.textContent = `النص الأصلي: ${item.text}`;
+        card.append(heading, original);
+        const translated = document.createElement("div");
+        translated.textContent = item.error ? `الخطأ: ${item.error}` : `الترجمة: ${item.translation}`;
+        card.append(translated);
+        logList.append(card);
+      });
     }
 
     document.getElementById("translateBtn").onclick = async () => {
@@ -104,20 +216,25 @@
       const text = sourceEl.value.trim();
       if (!apiKey) return alert("أدخل مفتاح DeepSeek أولاً.");
       if (!text) return alert("لا يوجد نص للترجمة.");
-      await translateAndSpeak(text, apiKey);
+      await translateAndSpeak(text, apiKey, false);
     };
 
-    function speakTranslation() {
-      const text = targetEl.value.trim();
+    function speakTranslation(text = targetEl.value, lang = langEl.value) {
       if (!text || !("speechSynthesis" in window)) return;
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       const voices = { ar: "ar-SA", es: "es-ES", fr: "fr-FR", en: "en-US" };
-      utter.lang = voices[langEl.value] || "en-US";
+      utter.lang = voices[lang] || "en-US";
       window.speechSynthesis.speak(utter);
     }
+    document.getElementById("speakBtn").onclick = () => speakTranslation();
 
-    document.getElementById("speakBtn").onclick = speakTranslation;
+    document.getElementById("logBtn").onclick = (event) => {
+      const panel = document.getElementById("logPanel");
+      panel.hidden = !panel.hidden;
+      event.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
+      event.currentTarget.textContent = panel.hidden ? "عرض سجل النصوص وزمن الاستجابة" : "إخفاء سجل النصوص";
+    };
   </script>
 </body>
 </html>
