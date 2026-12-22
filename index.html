@@ -175,14 +175,23 @@
       gate.hidden = true;
       protectedContent.hidden = false;
     }
-    if (sessionStorage.getItem("translator_access") === ACCESS_CODE_HASH) openProtectedPage();
+    const ACCESS_DURATION_MS = 48 * 60 * 60 * 1000;
+    const savedAccessHash = localStorage.getItem("translator_access");
+    const savedAccessUntil = Number(localStorage.getItem("translator_access_until") || 0);
+    if (savedAccessHash === ACCESS_CODE_HASH && savedAccessUntil > Date.now()) {
+      openProtectedPage();
+    } else {
+      localStorage.removeItem("translator_access");
+      localStorage.removeItem("translator_access_until");
+    }
     gateForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       const bytes = new TextEncoder().encode(gateCode.value.trim());
       const hashBuffer = await crypto.subtle.digest("SHA-256", bytes);
       const hash = Array.from(new Uint8Array(hashBuffer), b => b.toString(16).padStart(2, "0")).join("");
       if (hash === ACCESS_CODE_HASH) {
-        sessionStorage.setItem("translator_access", ACCESS_CODE_HASH);
+        localStorage.setItem("translator_access", ACCESS_CODE_HASH);
+        localStorage.setItem("translator_access_until", String(Date.now() + ACCESS_DURATION_MS));
         gateError.textContent = "";
         openProtectedPage();
       } else {
