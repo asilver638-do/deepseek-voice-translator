@@ -48,6 +48,11 @@
         const transcript = Array.from(event.results).map(r => r[0].transcript).join("");
         sourceEl.value = transcript;
       };
+      recognition.onend = () => {
+        const text = sourceEl.value.trim();
+        const apiKey = keyEl.value.trim();
+        if (text && apiKey) translateAndSpeak(text, apiKey);
+      };
     }
 
     document.getElementById("micBtn").onclick = () => {
@@ -84,28 +89,35 @@
       return data.choices?.[0]?.message?.content?.trim() || "";
     }
 
-    document.getElementById("translateBtn").onclick = async () => {
-      const apiKey = keyEl.value;
-      const text = sourceEl.value.trim();
-      if (!apiKey) return alert("أدخل مفتاح DeepSeek أولاً.");
-      if (!text) return alert("لا يوجد نص للترجمة.");
-
-      targetEl.value = "جاري الترجمة...";
+    async function translateAndSpeak(text, apiKey) {
+      targetEl.value = "جاري الترجمة تلقائيًا...";
       try {
         targetEl.value = await translateWithDeepSeek(text, langEl.value, apiKey);
+        speakTranslation();
       } catch (err) {
         targetEl.value = "خطأ: " + err.message;
       }
+    }
+
+    document.getElementById("translateBtn").onclick = async () => {
+      const apiKey = keyEl.value.trim();
+      const text = sourceEl.value.trim();
+      if (!apiKey) return alert("أدخل مفتاح DeepSeek أولاً.");
+      if (!text) return alert("لا يوجد نص للترجمة.");
+      await translateAndSpeak(text, apiKey);
     };
 
-    document.getElementById("speakBtn").onclick = () => {
+    function speakTranslation() {
       const text = targetEl.value.trim();
       if (!text || !("speechSynthesis" in window)) return;
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = langEl.value === "ar" ? "ar-SA" : langEl.value === "es" ? "es-ES" : "en-US";
+      const voices = { ar: "ar-SA", es: "es-ES", fr: "fr-FR", en: "en-US" };
+      utter.lang = voices[langEl.value] || "en-US";
       window.speechSynthesis.speak(utter);
-    };
+    }
+
+    document.getElementById("speakBtn").onclick = speakTranslation;
   </script>
 </body>
 </html>
