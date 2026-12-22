@@ -2,49 +2,143 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ترجمة فورية - DeepSeek</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#10172a" />
+  <title>ترجمة صوتية فورية | DeepSeek</title>
   <style>
-    body { font-family: sans-serif; max-width: 720px; margin: 32px auto; padding: 0 16px; line-height: 1.6; }
-    textarea { box-sizing: border-box; width: 100%; height: 110px; margin: 8px 0; padding: 10px; font-size: 16px; }
-    button, select, input { padding: 10px 14px; font-size: 15px; margin: 4px 2px; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    #status { color: #555; min-height: 1.5em; }
-    #logPanel { margin-top: 8px; border: 1px solid #ddd; border-radius: 8px; padding: 12px; }
-    .log-item { border-bottom: 1px solid #eee; padding: 10px 0; overflow-wrap: anywhere; }
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #68738a;
+      --line: #e4e8f1;
+      --panel: #ffffff;
+      --blue: #4f63ec;
+      --blue-dark: #384bd0;
+      --teal: #18b9b2;
+      --soft: #f5f7fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 30px 18px 48px;
+      color: var(--ink);
+      font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+      background:
+        radial-gradient(ellipse at 88% 8%, rgba(117, 133, 255, .13), transparent 32%),
+        radial-gradient(ellipse at 12% 28%, rgba(24, 185, 178, .10), transparent 30%),
+        #f3f5fa;
+    }
+    .app-shell { width: min(760px, 100%); margin: 0 auto; }
+    .hero {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      min-height: 205px;
+      padding: 30px clamp(22px, 6vw, 48px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      color: #fff;
+      border-radius: 28px;
+      background: linear-gradient(125deg, #11182d 4%, #283b7f 58%, #315dc2 100%);
+      box-shadow: 0 18px 42px rgba(36, 57, 125, .20);
+    }
+    .hero::before, .hero::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; }
+    .hero::before { width: 270px; height: 270px; left: -65px; top: -150px; background: rgba(29, 211, 199, .22); filter: blur(5px); }
+    .hero::after {
+      width: 210px; height: 110px; left: 24px; bottom: 20px; opacity: .22;
+      background: repeating-linear-gradient(90deg, transparent 0 8px, #b4f7f2 8px 12px, transparent 12px 19px);
+      clip-path: polygon(0 44%, 8% 37%, 15% 62%, 23% 18%, 31% 78%, 40% 34%, 49% 52%, 57% 9%, 65% 85%, 73% 39%, 82% 64%, 91% 25%, 100% 48%, 100% 55%, 91% 35%, 82% 72%, 73% 47%, 65% 92%, 57% 18%, 49% 60%, 40% 42%, 31% 86%, 23% 27%, 15% 70%, 8% 45%, 0 51%);
+    }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; width: fit-content; padding: 6px 11px; border: 1px solid rgba(255,255,255,.24); border-radius: 999px; background: rgba(255,255,255,.10); color: #e3fbff; font-size: 13px; }
+    .eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #48e0d4; box-shadow: 0 0 12px #48e0d4; }
+    h1 { margin: 14px 0 6px; font-size: clamp(27px, 6vw, 38px); line-height: 1.35; letter-spacing: -.5px; }
+    .hero p { max-width: 520px; margin: 0; color: rgba(238,243,255,.82); font-size: 15px; line-height: 1.8; }
+    .card { margin-top: 18px; padding: clamp(17px, 4vw, 27px); border: 1px solid rgba(226,230,240,.9); border-radius: 22px; background: var(--panel); box-shadow: 0 10px 30px rgba(28,40,75,.06); }
+    .section-title { display: flex; align-items: center; gap: 10px; margin: 0 0 15px; font-size: 17px; font-weight: 750; }
+    .section-title::before { content: ""; width: 4px; height: 21px; border-radius: 10px; background: linear-gradient(var(--blue), var(--teal)); }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .key-row input { flex: 1 1 260px; min-width: 0; }
+    input, select, button { min-height: 48px; border-radius: 13px; font: inherit; }
+    input, select { border: 1px solid var(--line); background: #fbfcff; color: var(--ink); padding: 11px 14px; outline: none; transition: border-color .18s, box-shadow .18s; }
+    input:focus, select:focus, textarea:focus { border-color: #8997ff; box-shadow: 0 0 0 4px rgba(79,99,236,.11); }
+    input::placeholder, textarea::placeholder { color: #929bb0; }
+    .hint { margin: 9px 2px 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+    .controls { margin-top: 17px; }
+    button { border: 1px solid transparent; padding: 10px 15px; color: #34405b; background: #f2f4fa; cursor: pointer; font-weight: 700; transition: transform .15s, box-shadow .15s, background .15s; }
+    button:hover { transform: translateY(-1px); box-shadow: 0 7px 16px rgba(38,50,90,.10); }
+    button:active { transform: translateY(0); }
+    #micBtn { color: #fff; background: linear-gradient(120deg, var(--blue), #6d7cff); box-shadow: 0 7px 16px rgba(79,99,236,.22); }
+    #translateBtn { color: #fff; background: linear-gradient(120deg, #119e9a, #25c3b6); }
+    #speakBtn { border-color: var(--line); background: #fff; }
+    #status { display: flex; align-items: center; gap: 9px; min-height: 44px; margin-top: 12px; padding: 9px 13px; color: #53617b; background: var(--soft); border-radius: 12px; font-size: 14px; }
+    #status::before { content: ""; width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: #aab3c5; }
+    textarea { display: block; width: 100%; min-height: 116px; resize: vertical; margin: 11px 0 0; padding: 14px 15px; border: 1px solid var(--line); border-radius: 15px; background: #fbfcff; color: var(--ink); font: inherit; line-height: 1.8; font-size: 16px; outline: none; }
+    #translatedText { background: linear-gradient(135deg, #f8faff, #f1fbfa); }
+    #logBtn { margin-top: 14px; width: 100%; color: #4252cb; border-color: #dce2ff; background: #f6f7ff; }
+    #logPanel { margin-top: 12px; border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: #fcfdff; }
+    #logPanel > strong { display: block; margin-bottom: 7px; font-size: 17px; }
+    .log-item { padding: 14px 0; border-bottom: 1px solid #edf0f6; overflow-wrap: anywhere; line-height: 1.8; }
     .log-item:last-child { border-bottom: 0; }
-    .duration { font-weight: bold; }
+    .duration { display: inline-flex; margin-bottom: 6px; padding: 4px 9px; border-radius: 999px; color: #3f51c8; background: #edf0ff; font-size: 13px; font-weight: 750; }
+    @media (max-width: 560px) {
+      body { padding: 14px 12px calc(28px + env(safe-area-inset-bottom)); }
+      .hero { min-height: 190px; padding: 24px 21px; border-radius: 22px; }
+      .hero::after { opacity: .13; left: 3px; }
+      .card { margin-top: 13px; padding: 16px; border-radius: 18px; }
+      .key-row { align-items: stretch; }
+      .key-row input, .key-row select { width: 100%; flex-basis: 100%; }
+      .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .controls button { width: 100%; min-height: 50px; padding: 9px 8px; font-size: 14px; }
+      #micBtn { grid-column: 1 / -1; }
+      textarea { min-height: 104px; font-size: 15px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } }
   </style>
 </head>
 <body>
-  <h2>مترجم صوتي فوري (DeepSeek)</h2>
-  <p>أدخل المفتاح واضغط بدء الميكروفون مرة واحدة. سيواصل الاستماع ويترجم كل مقطع كلام تلقائيًا.</p>
+  <main class="app-shell">
+    <header class="hero">
+      <span class="eyebrow">ترجمة صوتية مباشرة</span>
+      <h1>مترجمك الصوتي</h1>
+      <p>تحدّث بلغتك، واترك الترجمة الفورية والنطق وسجلّ سرعة الاستجابة علينا.</p>
+    </header>
 
-  <div class="row">
-    <input id="apiKey" type="password" placeholder="الصق DEEPSEEK_API_KEY هنا (محلياً فقط)" style="flex:  1; min-width: 240px;" autocomplete="off" />
-    <select id="targetLang" aria-label="لغة الترجمة">
-      <option value="en">الإنجليزية</option>
-      <option value="es">الإسبانية</option>
-      <option value="fr">الفرنسية</option>
-      <option value="ar">العربية</option>
-    </select>
-  </div>
+    <section class="card" aria-labelledby="settingsTitle">
+      <h2 class="section-title" id="settingsTitle">الإعدادات</h2>
+      <div class="row key-row">
+        <input id="apiKey" type="password" placeholder="الصق مفتاح DeepSeek هنا" autocomplete="off" aria-label="مفتاح DeepSeek" />
+        <select id="targetLang" aria-label="لغة الترجمة">
+          <option value="en">الإنجليزية</option>
+          <option value="es">الإسبانية</option>
+          <option value="fr">الفرنسية</option>
+          <option value="ar">العربية</option>
+        </select>
+      </div>
+      <p class="hint">المفتاح مطلوب للاتصال بـ DeepSeek. لا تشاركه، ولا تستخدمه على جهاز مشترك.</p>
+      <div class="row controls">
+        <button id="micBtn" type="button">ابدأ الاستماع</button>
+        <button id="translateBtn" type="button">ترجم النص المكتوب</button>
+        <button id="speakBtn" type="button">انطق الترجمة</button>
+      </div>
+      <div id="status" role="status">الميكروفون متوقف.</div>
+    </section>
 
-  <div class="row" style="margin-top: 10px;">
-    <button id="micBtn" type="button">ابدأ الاستماع</button>
-    <button id="translateBtn" type="button">ترجم النص المكتوب</button>
-    <button id="speakBtn" type="button">انطق الترجمة</button>
-  </div>
-  <div id="status" role="status">الميكروفون متوقف.</div>
+    <section class="card" aria-labelledby="translationTitle">
+      <h2 class="section-title" id="translationTitle">النص والترجمة</h2>
+      <textarea id="sourceText" placeholder="الكلام المسموع أو النص الأصلي..."></textarea>
+      <textarea id="translatedText" placeholder="ستظهر الترجمة هنا..." readonly></textarea>
+    </section>
 
-  <textarea id="sourceText" placeholder="الكلام المسموع أو النص الأصلي..."></textarea>
-  <textarea id="translatedText" placeholder="الترجمة ستظهر هنا..." readonly></textarea>
-
-  <button id="logBtn" type="button" aria-expanded="false">عرض سجل النصوص وزمن الاستجابة</button>
-  <section id="logPanel" hidden aria-live="polite">
-    <strong>سجل الترجمة</strong>
-    <div id="logList">لم تتم أي ترجمة بعد.</div>
-  </section>
+    <section class="card" aria-label="سجل الترجمة">
+      <button id="logBtn" type="button" aria-expanded="false">عرض سجل النصوص وزمن الاستجابة</button>
+      <section id="logPanel" hidden aria-live="polite">
+        <strong>سجل الترجمة</strong>
+        <div id="logList">لم تتم أي ترجمة بعد.</div>
+      </section>
+    </section>
+  </main>
 
   <script>
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -62,9 +156,7 @@
     let translationQueue = Promise.resolve();
     let logEntries = [];
 
-    function updateMicStatus(message) {
-      statusEl.textContent = message;
-    }
+    function updateMicStatus(message) { statusEl.textContent = message; }
 
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
@@ -107,9 +199,7 @@
           updateMicStatus("يجب السماح للمتصفح باستخدام الميكروفون.");
           return;
         }
-        if (event.error !== "no-speech" && event.error !== "aborted") {
-          updateMicStatus("تعذر التعرف على الصوت: " + event.error);
-        }
+        if (event.error !== "no-speech" && event.error !== "aborted") updateMicStatus("تعذر التعرف على الصوت: " + event.error);
       };
       recognition.onend = () => {
         if (shouldListen && !restarting) {
@@ -117,7 +207,7 @@
           setTimeout(() => {
             restarting = false;
             if (!shouldListen) return;
-            try { recognition.start(); } catch (_) { /* يبدأ عند دورة الاستماع التالية */ }
+            try { recognition.start(); } catch (_) { /* يستأنف في دورة الاستماع التالية */ }
           }, 400);
         } else if (!shouldListen) {
           micBtn.textContent = "ابدأ الاستماع";
@@ -150,10 +240,7 @@
     async function translateWithDeepSeek(text, targetLang, apiKey) {
       const res = await fetch("https://api.deepseek.com/chat/completions", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey.trim()}`
-        },
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey.trim()}` },
         body: JSON.stringify({
           model: "deepseek-chat",
           temperature: 0.2,
