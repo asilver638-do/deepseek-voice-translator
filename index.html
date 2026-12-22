@@ -287,6 +287,9 @@
       }
     };
 
+    // Server-side secret name for future backend integration only.
+    // GitHub Pages cannot read GitHub Actions secrets at runtime; never paste the secret value here.
+    // DEEPSEEK_API_KEY
     async function translateWithDeepSeek(text, targetLang, apiKey) {
       const res = await fetch("https://api.deepseek.com/chat/completions", {
         method: "POST",
