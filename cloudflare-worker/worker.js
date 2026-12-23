@@ -1,7 +1,17 @@
 const SITE_ORIGIN = "https://asilver638-do.github.io";
 const TOKEN_LIFETIME_MS = 48 * 60 * 60 * 1000;
 const MAX_TEXT_LENGTH = 5000;
-const LANGUAGES = new Set(["en", "es", "fr", "ar"]);
+const LANGUAGE_NAMES = {
+  en: "English",
+  es: "Spanish",
+  fr: "French",
+  ar: "Arabic",
+  ur: "Urdu",
+  fil: "Filipino",
+  hi: "Hindi",
+  am: "Amharic",
+};
+const LANGUAGES = new Set(Object.keys(LANGUAGE_NAMES));
 const encoder = new TextEncoder();
 
 function corsHeaders(origin) {
@@ -142,7 +152,7 @@ export default {
           model: "deepseek-chat",
           temperature: 0.2,
           messages: [
-            { role: "system", content: "Translate directly into " + targetLang + ". Output only the translation with no extra commentary." },
+            { role: "system", content: "Translate directly into " + LANGUAGE_NAMES[targetLang] + ". Output only the translation with no extra commentary." },
             { role: "user", content: text },
           ],
         }),
