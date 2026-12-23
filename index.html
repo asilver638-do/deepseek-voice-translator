@@ -115,7 +115,7 @@
       <h1 id="gateTitle">الموقع مقفل مؤقتًا</h1>
       <p>أدخل رمز الدخول الذي وصلك لفتح صفحة المترجم.</p>
       <form id="gateForm">
-        <input id="gateCode" type="password" inputmode="numeric" autocomplete="one-time-code" placeholder="رمز الدخول" aria-label="رمز الدخول" required />
+        <input id="gateCode" type="password" autocomplete="current-password" maxlength="256" placeholder="رمز الدخول" aria-label="رمز الدخول" required />
         <button id="gateSubmit" type="submit">فتح الموقع</button>
         <div id="gateError" role="alert" aria-live="polite"></div>
       </form>
@@ -131,7 +131,6 @@
     <section class="card" aria-labelledby="settingsTitle">
       <h2 class="section-title" id="settingsTitle">الإعدادات</h2>
       <div class="row key-row">
-        <input id="apiKey" type="password" placeholder="الصق مفتاح DeepSeek هنا" autocomplete="off" aria-label="مفتاح DeepSeek" />
         <select id="targetLang" aria-label="لغة الترجمة">
           <option value="en">الإنجليزية</option>
           <option value="es">الإسبانية</option>
@@ -139,7 +138,7 @@
           <option value="ar">العربية</option>
         </select>
       </div>
-      <p class="hint">المفتاح مطلوب للاتصال بـ DeepSeek. لا تشاركه، ولا تستخدمه على جهاز مشترك.</p>
+      <p class="hint">الاتصال الآمن بخدمة الترجمة جاهز؛ مفتاح DeepSeek لا يظهر في هذه الصفحة.</p>
       <div class="row controls">
         <button id="micBtn" type="button">ابدأ الاستماع</button>
         <button id="translateBtn" type="button">ترجم النص المكتوب</button>
@@ -165,48 +164,66 @@
 
   <script>
 
-    const ACCESS_CODE_HASH = "bbc0fcb05353ab8ea80cf9dfd1a9e0654d5bb04bc30ba92d5eaabbfde522733b";
+    const WORKER_API_BASE = "https://deepseek-voice-proxy.asilver638.workers.dev";
     const gate = document.getElementById("accessGate");
     const protectedContent = document.getElementById("protectedContent");
     const gateForm = document.getElementById("gateForm");
     const gateCode = document.getElementById("gateCode");
     const gateError = document.getElementById("gateError");
+    const ACCESS_DURATION_MS = 48 * 60 * 60 * 1000;
+    let accessToken = localStorage.getItem("translator_access_token") || "";
+    let savedAccessUntil = Number(localStorage.getItem("translator_access_until") || 0);
     function openProtectedPage() {
       gate.hidden = true;
       protectedContent.hidden = false;
     }
-    const ACCESS_DURATION_MS = 48 * 60 * 60 * 1000;
-    const savedAccessHash = localStorage.getItem("translator_access");
-    const savedAccessUntil = Number(localStorage.getItem("translator_access_until") || 0);
-    if (savedAccessHash === ACCESS_CODE_HASH && savedAccessUntil > Date.now()) {
+    function lockProtectedPage() {
+      accessToken = "";
+      localStorage.removeItem("translator_access_token");
+      localStorage.removeItem("translator_access_until");
+      gate.hidden = false;
+      protectedContent.hidden = true;
+      gateCode.value = "";
+    }
+    if (accessToken && savedAccessUntil > Date.now()) {
       openProtectedPage();
     } else {
-      localStorage.removeItem("translator_access");
-      localStorage.removeItem("translator_access_until");
+      lockProtectedPage();
     }
     gateForm.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const bytes = new TextEncoder().encode(gateCode.value.trim());
-      const hashBuffer = await crypto.subtle.digest("SHA-256", bytes);
-      const hash = Array.from(new Uint8Array(hashBuffer), b => b.toString(16).padStart(2, "0")).join("");
-      if (hash === ACCESS_CODE_HASH) {
-        localStorage.setItem("translator_access", ACCESS_CODE_HASH);
-        localStorage.setItem("translator_access_until", String(Date.now() + ACCESS_DURATION_MS));
+      gateSubmit.disabled = true;
+      gateError.textContent = "جارٍ التحقق…";
+      try {
+        const response = await fetch(WORKER_API_BASE + "/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: gateCode.value.trim() }),
+        });
+        const data = await response.json();
+        if (!response.ok || !data.token) throw new Error(data.error || "تعذر التحقق من الرمز.");
+        accessToken = data.token;
+        savedAccessUntil = Date.now() + ACCESS_DURATION_MS;
+        localStorage.setItem("translator_access_token", accessToken);
+        localStorage.setItem("translator_access_until", String(savedAccessUntil));
         gateError.textContent = "";
-        openProtectedPage();
-      } else {
         gateCode.value = "";
-        gateError.textContent = "الرمز غير صحيح. حاول مرة أخرى.";
+        openProtectedPage();
+      } catch (error) {
+        gateCode.value = "";
+        gateError.textContent = error.message || "تعذر الاتصال بخدمة الدخول.";
         gateCode.focus();
+      } finally {
+        gateSubmit.disabled = false;
       }
     });
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const sourceEl = document.getElementById("sourceText");
     const targetEl = document.getElementById("translatedText");
-    const keyEl = document.getElementById("apiKey");
     const langEl = document.getElementById("targetLang");
     const statusEl = document.getElementById("status");
     const micBtn = document.getElementById("micBtn");
+    const gateSubmit = document.getElementById("gateSubmit");
     const logList = document.getElementById("logList");
 
     let recognition = null;
@@ -238,14 +255,14 @@
         if (finalized.length) {
           const finalText = finalized.join(" ");
           sourceEl.value = (sourceEl.value.trim() ? sourceEl.value.trim() + "\n" : "") + finalText;
-          const apiKey = keyEl.value.trim();
-          if (apiKey) {
+          if (accessToken && savedAccessUntil > Date.now()) {
             finalized.forEach(phrase => {
-              translationQueue = translationQueue.then(() => translateAndSpeak(phrase, apiKey, true));
+              translationQueue = translationQueue.then(() => translateAndSpeak(phrase, true));
             });
             updateMicStatus("تم التقاط الكلام؛ جارٍ الترجمة تلقائيًا، والاستماع مستمر.");
           } else {
-            updateMicStatus("اكتب مفتاح DeepSeek؛ تم تسجيل الكلام لكن لم تبدأ الترجمة.");
+            updateMicStatus("انتهت صلاحية الدخول؛ أعد إدخال رمز الموقع.");
+            lockProtectedPage();
           }
         } else if (interim) {
           updateMicStatus("أستمع إليك…");
@@ -284,7 +301,7 @@
         updateMicStatus("جارٍ إيقاف الميكروفون…");
         return;
       }
-      if (!keyEl.value.trim()) return alert("أدخل مفتاح DeepSeek أولاً.");
+      if (!accessToken || savedAccessUntil <= Date.now()) return lockProtectedPage();
       shouldListen = true;
       micBtn.textContent = "إيقاف الاستماع";
       updateMicStatus("أستمع إليك… قل جملة، وسأترجم كل مقطع تلقائيًا.");
@@ -296,31 +313,21 @@
       }
     };
 
-    // Server-side secret name for future backend integration only.
-    // GitHub Pages cannot read GitHub Actions secrets at runtime; never paste the secret value here.
-    // DEEPSEEK_API_KEY
-    async function translateWithDeepSeek(text, targetLang, apiKey) {
-      const res = await fetch("https://api.deepseek.com/chat/completions", {
+    async function translateWithDeepSeek(text, targetLang, token) {
+      const res = await fetch(WORKER_API_BASE + "/translate", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${apiKey.trim()}` },
-        body: JSON.stringify({
-          model: "deepseek-chat",
-          temperature: 0.2,
-          messages: [
-            { role: "system", content: `Translate directly into ${targetLang}. Output only the translation with no extra commentary.` },
-            { role: "user", content: text }
-          ]
-        })
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({ text, targetLang })
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(`HTTP ${res.status}: ${errText}`);
+        if (res.status === 401) lockProtectedPage();
+        throw new Error(data.error || `HTTP ${res.status}`);
       }
-      const data = await res.json();
-      return data.choices?.[0]?.message?.content?.trim() || "";
+      return data.translation || "";
     }
 
-    async function translateAndSpeak(text, apiKey, automatic = false) {
+    async function translateAndSpeak(text, automatic = false) {
       const startedAt = performance.now();
       const lang = langEl.value;
       if (automatic) updateMicStatus("جارٍ ترجمة آخر مقطع كلام…");
@@ -328,7 +335,7 @@
       let translation = "";
       let error = "";
       try {
-        translation = await translateWithDeepSeek(text, lang, apiKey);
+        translation = await translateWithDeepSeek(text, lang, accessToken);
         targetEl.value = translation;
         speakTranslation(translation, lang);
       } catch (err) {
@@ -361,11 +368,10 @@
     }
 
     document.getElementById("translateBtn").onclick = async () => {
-      const apiKey = keyEl.value.trim();
       const text = sourceEl.value.trim();
-      if (!apiKey) return alert("أدخل مفتاح DeepSeek أولاً.");
+      if (!accessToken || savedAccessUntil <= Date.now()) return lockProtectedPage();
       if (!text) return alert("لا يوجد نص للترجمة.");
-      await translateAndSpeak(text, apiKey, false);
+      await translateAndSpeak(text, false);
     };
 
     function speakTranslation(text = targetEl.value, lang = langEl.value) {
