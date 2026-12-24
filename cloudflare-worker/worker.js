@@ -5,6 +5,7 @@ const LANGUAGE_NAMES = {
   en: "English",
   es: "Spanish",
   fr: "French",
+  ja: "Japanese",
   ar: "Arabic",
   ur: "Urdu",
   fil: "Filipino",
