@@ -390,9 +390,18 @@
       utter.lang = speechLocales[lang] || "en-US";
       const locale = utter.lang.toLowerCase();
       const voices = window.speechSynthesis.getVoices();
-      utter.voice = voices.find(voice => voice.lang.toLowerCase() === locale)
-        || voices.find(voice => voice.lang.toLowerCase().split("-")[0] === locale.split("-")[0])
+      const languageVoices = voices.filter(voice => voice.lang.toLowerCase().split("-")[0] === locale.split("-")[0]);
+      const japaneseFeminineVoice = lang === "ja"
+        ? languageVoices.find(voice => /female|woman|nanami|kyoko|haruka|sakura|ayumi|yukari|misaki|mizuki/i.test(`${voice.name} ${voice.voiceURI}`))
+        : null;
+      utter.voice = japaneseFeminineVoice
+        || voices.find(voice => voice.lang.toLowerCase() === locale)
+        || languageVoices[0]
         || null;
+      if (lang === "ja") {
+        utter.pitch = 1.22;
+        utter.rate = 1.03;
+      }
       window.speechSynthesis.speak(utter);
     }
     document.getElementById("speakBtn").onclick = () => speakTranslation();
